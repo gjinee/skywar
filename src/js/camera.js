@@ -1,14 +1,14 @@
 /**
- * CameraManager — Multi-angle camera system for CesiumJS + Three.js flight simulator.
+ * CameraManager — Multi-angle camera system for CesiumJS + Three.js driving simulator.
  *
  * Modes (cycle with V key):
  *   CHASE_CLOSE – 3rd-person close behind
- *   CHASE_FAR   – 3rd-person far behind (good for airship)
- *   COCKPIT     – 1st-person looking forward
+ *   CHASE_FAR   – 3rd-person far behind
+ *   COCKPIT     – 1st-person driver view
  *   SIDE_LEFT   – Left side view
  *   SIDE_RIGHT  – Right side view
  *   TOP_DOWN    – Bird's eye view from above
- *   ORBIT       – Slowly orbiting around aircraft
+ *   ORBIT       – Slowly orbiting around car
  *   FREE        – Cesium's mouse-driven camera
  */
 
@@ -45,50 +45,34 @@ const MODE_LABELS = {
   [CameraMode.FREE]: 'FREE CAM',
 };
 
-const LERP_FACTOR = 0.08;
+const LERP_FACTOR = 0.12;
 
-// Size presets per aircraft type
 const SIZE_PRESETS = {
-  jet: {
-    chaseClose: { behind: 40, above: 12 },
-    chaseFar: { behind: 100, above: 35 },
-    side: 50,
-    top: 80,
-    orbit: 70,
-  },
-  airship: {
-    chaseClose: { behind: 120, above: 40 },
-    chaseFar: { behind: 250, above: 80 },
-    side: 150,
-    top: 200,
-    orbit: 180,
+  car: {
+    chaseClose: { behind: 8, above: 3 },
+    chaseFar: { behind: 20, above: 8 },
+    side: 12,
+    top: 30,
+    orbit: 15,
   },
 };
 
 export class CameraManager {
-  /**
-   * @param {Cesium.Viewer} cesiumViewer
-   * @param {string} [aircraftType='jet'] — 'jet' or 'airship'
-   */
-  constructor(cesiumViewer, aircraftType = 'jet') {
+  constructor(cesiumViewer, vehicleType = 'car') {
     this._viewer = cesiumViewer;
     this._mode = CameraMode.CHASE_CLOSE;
     this._modeIndex = 0;
-    this._sizes = SIZE_PRESETS[aircraftType] || SIZE_PRESETS.jet;
+    this._sizes = SIZE_PRESETS[vehicleType] || SIZE_PRESETS.car;
 
-    // User-adjustable zoom multiplier (mouse wheel / Q/E keys)
-    this._zoom = 1.0;        // 1.0 = default distance
+    this._zoom = 1.0;
     this._zoomMin = 0.3;
     this._zoomMax = 4.0;
 
-    // Smoothed chase-camera state
     this._smoothCamPos = null;
     this._smoothTarget = null;
 
-    // Orbit state
     this._orbitAngle = 0;
 
-    // Mouse wheel zoom
     this._onWheel = (e) => {
       if (this._mode === 'FREE') return;
       e.preventDefault();
@@ -98,29 +82,18 @@ export class CameraManager {
     document.addEventListener('wheel', this._onWheel, { passive: false });
   }
 
-  /** Cycle through all camera modes */
   toggleView() {
     this._modeIndex = (this._modeIndex + 1) % MODE_ORDER.length;
     this._mode = MODE_ORDER[this._modeIndex];
-
-    // Reset smoothing when entering a chase mode
     if (this._mode === CameraMode.CHASE_CLOSE || this._mode === CameraMode.CHASE_FAR) {
       this._smoothCamPos = null;
       this._smoothTarget = null;
     }
   }
 
-  /** @returns {string} Current mode key */
-  getCurrentMode() {
-    return this._mode;
-  }
+  getCurrentMode() { return this._mode; }
+  getModeLabel() { return MODE_LABELS[this._mode] || this._mode; }
 
-  /** @returns {string} Human-readable mode label */
-  getModeLabel() {
-    return MODE_LABELS[this._mode] || this._mode;
-  }
-
-  /** Set camera mode directly by key */
   setMode(modeKey) {
     const idx = MODE_ORDER.indexOf(modeKey);
     if (idx === -1) return;
@@ -132,11 +105,6 @@ export class CameraManager {
     }
   }
 
-  /**
-   * Update the camera for the current frame.
-   * @param {Object} state — { lat, lon, alt, heading, pitch, roll }
-   * @param {number} [dt] — delta time (used for orbit rotation)
-   */
   update(state, dt = 0.016) {
     switch (this._mode) {
       case CameraMode.CHASE_CLOSE:
@@ -165,28 +133,20 @@ export class CameraManager {
     }
   }
 
-  /* ------------------------------------------------------------------ */
-  /*  COCKPIT                                                            */
-  /* ------------------------------------------------------------------ */
-
   _updateCockpit(state) {
     this._viewer.camera.setView({
-      destination: Cesium.Cartesian3.fromDegrees(state.lon, state.lat, state.alt),
+      destination: Cesium.Cartesian3.fromDegrees(state.lon, state.lat, state.alt + 1.2),
       orientation: {
         heading: Cesium.Math.toRadians(state.heading),
-        pitch: Cesium.Math.toRadians(state.pitch),
-        roll: Cesium.Math.toRadians(state.roll),
+        pitch: Cesium.Math.toRadians(-5),
+        roll: 0,
       },
     });
   }
 
-  /* ------------------------------------------------------------------ */
-  /*  CHASE (close & far)                                                */
-  /* ------------------------------------------------------------------ */
-
   _updateChase(state, distBehind, distAbove) {
-    const aircraftPos = Cesium.Cartesian3.fromDegrees(state.lon, state.lat, state.alt);
-    const transform = Cesium.Transforms.eastNorthUpToFixedFrame(aircraftPos);
+    const carPos = Cesium.Cartesian3.fromDegrees(state.lon, state.lat, state.alt);
+    const transform = Cesium.Transforms.eastNorthUpToFixedFrame(carPos);
     const hdgRad = Cesium.Math.toRadians(state.heading);
 
     const behindEast = -Math.sin(hdgRad) * distBehind;
@@ -195,14 +155,14 @@ export class CameraManager {
     const offsetENU = new Cesium.Cartesian3(behindEast, behindNorth, distAbove);
     const rotMat = Cesium.Matrix4.getMatrix3(transform, new Cesium.Matrix3());
     const offsetWorld = Cesium.Matrix3.multiplyByVector(rotMat, offsetENU, new Cesium.Cartesian3());
-    const desiredPos = Cesium.Cartesian3.add(aircraftPos, offsetWorld, new Cesium.Cartesian3());
+    const desiredPos = Cesium.Cartesian3.add(carPos, offsetWorld, new Cesium.Cartesian3());
 
     if (!this._smoothCamPos) {
       this._smoothCamPos = Cesium.Cartesian3.clone(desiredPos);
-      this._smoothTarget = Cesium.Cartesian3.clone(aircraftPos);
+      this._smoothTarget = Cesium.Cartesian3.clone(carPos);
     } else {
       Cesium.Cartesian3.lerp(this._smoothCamPos, desiredPos, LERP_FACTOR, this._smoothCamPos);
-      Cesium.Cartesian3.lerp(this._smoothTarget, aircraftPos, LERP_FACTOR, this._smoothTarget);
+      Cesium.Cartesian3.lerp(this._smoothTarget, carPos, LERP_FACTOR, this._smoothTarget);
     }
 
     const direction = Cesium.Cartesian3.subtract(this._smoothTarget, this._smoothCamPos, new Cesium.Cartesian3());
@@ -215,27 +175,21 @@ export class CameraManager {
     });
   }
 
-  /* ------------------------------------------------------------------ */
-  /*  SIDE VIEW (left=-1, right=+1)                                      */
-  /* ------------------------------------------------------------------ */
-
   _updateSide(state, side) {
     const dist = this._sizes.side * this._zoom;
-    const aircraftPos = Cesium.Cartesian3.fromDegrees(state.lon, state.lat, state.alt);
-    const transform = Cesium.Transforms.eastNorthUpToFixedFrame(aircraftPos);
+    const carPos = Cesium.Cartesian3.fromDegrees(state.lon, state.lat, state.alt);
+    const transform = Cesium.Transforms.eastNorthUpToFixedFrame(carPos);
     const hdgRad = Cesium.Math.toRadians(state.heading);
 
-    // Side = perpendicular to heading in the ENU plane
-    // Right of heading: east=cos(hdg), north=-sin(hdg)
     const sideEast = side * Math.cos(hdgRad) * dist;
     const sideNorth = side * -Math.sin(hdgRad) * dist;
 
     const offsetENU = new Cesium.Cartesian3(sideEast, sideNorth, dist * 0.15);
     const rotMat = Cesium.Matrix4.getMatrix3(transform, new Cesium.Matrix3());
     const offsetWorld = Cesium.Matrix3.multiplyByVector(rotMat, offsetENU, new Cesium.Cartesian3());
-    const camPos = Cesium.Cartesian3.add(aircraftPos, offsetWorld, new Cesium.Cartesian3());
+    const camPos = Cesium.Cartesian3.add(carPos, offsetWorld, new Cesium.Cartesian3());
 
-    const direction = Cesium.Cartesian3.subtract(aircraftPos, camPos, new Cesium.Cartesian3());
+    const direction = Cesium.Cartesian3.subtract(carPos, camPos, new Cesium.Cartesian3());
     Cesium.Cartesian3.normalize(direction, direction);
     const up = Cesium.Cartesian3.normalize(Cesium.Cartesian3.clone(camPos), new Cesium.Cartesian3());
 
@@ -244,10 +198,6 @@ export class CameraManager {
       orientation: { direction, up },
     });
   }
-
-  /* ------------------------------------------------------------------ */
-  /*  TOP DOWN                                                           */
-  /* ------------------------------------------------------------------ */
 
   _updateTopDown(state) {
     const dist = this._sizes.top * this._zoom;
@@ -261,16 +211,12 @@ export class CameraManager {
     });
   }
 
-  /* ------------------------------------------------------------------ */
-  /*  ORBIT                                                              */
-  /* ------------------------------------------------------------------ */
-
   _updateOrbit(state, dt) {
-    this._orbitAngle += dt * 0.3; // ~0.3 rad/s orbit speed
+    this._orbitAngle += dt * 0.3;
     const dist = this._sizes.orbit * this._zoom;
 
-    const aircraftPos = Cesium.Cartesian3.fromDegrees(state.lon, state.lat, state.alt);
-    const transform = Cesium.Transforms.eastNorthUpToFixedFrame(aircraftPos);
+    const carPos = Cesium.Cartesian3.fromDegrees(state.lon, state.lat, state.alt);
+    const transform = Cesium.Transforms.eastNorthUpToFixedFrame(carPos);
 
     const orbitEast = Math.cos(this._orbitAngle) * dist;
     const orbitNorth = Math.sin(this._orbitAngle) * dist;
@@ -279,9 +225,9 @@ export class CameraManager {
     const offsetENU = new Cesium.Cartesian3(orbitEast, orbitNorth, orbitUp);
     const rotMat = Cesium.Matrix4.getMatrix3(transform, new Cesium.Matrix3());
     const offsetWorld = Cesium.Matrix3.multiplyByVector(rotMat, offsetENU, new Cesium.Cartesian3());
-    const camPos = Cesium.Cartesian3.add(aircraftPos, offsetWorld, new Cesium.Cartesian3());
+    const camPos = Cesium.Cartesian3.add(carPos, offsetWorld, new Cesium.Cartesian3());
 
-    const direction = Cesium.Cartesian3.subtract(aircraftPos, camPos, new Cesium.Cartesian3());
+    const direction = Cesium.Cartesian3.subtract(carPos, camPos, new Cesium.Cartesian3());
     Cesium.Cartesian3.normalize(direction, direction);
     const up = Cesium.Cartesian3.normalize(Cesium.Cartesian3.clone(camPos), new Cesium.Cartesian3());
 

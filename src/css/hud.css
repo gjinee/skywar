@@ -1,5 +1,5 @@
 /* ============================================================
-   FLIGHT SIMULATOR HUD - Military/Cyber Avionics Overlay
+   DRIVING SIMULATOR HUD - Cyber Dashboard Overlay
    ============================================================ */
 
 @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
@@ -82,6 +82,15 @@ body {
   margin-bottom: 30px;
 }
 
+.logo-text {
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-weight: 900;
+  color: var(--hud-cyan);
+  letter-spacing: 12px;
+  text-shadow: 0 0 40px rgba(0, 229, 255, 0.6);
+}
+
 .spawn-subtitle {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -109,54 +118,6 @@ body {
   text-shadow: 0 0 10px rgba(0, 229, 255, 0.4);
   border-bottom: 1px solid var(--hud-border);
   padding-bottom: 6px;
-}
-
-/* Aircraft buttons */
-.aircraft-select {
-  display: flex;
-  gap: 12px;
-}
-
-.aircraft-btn {
-  flex: 1;
-  padding: 16px;
-  background: var(--hud-bg);
-  border: 1px solid var(--hud-border);
-  color: var(--hud-text);
-  cursor: pointer;
-  text-align: center;
-  transition: all 0.2s ease;
-  font-family: var(--font-mono);
-}
-
-.aircraft-btn:hover {
-  border-color: var(--hud-cyan);
-  background: rgba(0, 229, 255, 0.05);
-}
-
-.aircraft-btn.selected {
-  border-color: var(--hud-cyan);
-  background: rgba(0, 229, 255, 0.1);
-  box-shadow: 0 0 15px rgba(0, 229, 255, 0.2);
-}
-
-.aircraft-icon {
-  font-size: 32px;
-  margin-bottom: 6px;
-}
-
-.aircraft-name {
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--hud-cyan);
-  letter-spacing: 2px;
-  margin-bottom: 4px;
-}
-
-.aircraft-desc {
-  font-size: 10px;
-  color: var(--hud-text-dim);
 }
 
 /* Location grid */
@@ -401,6 +362,22 @@ body {
   margin-left: 4px;
 }
 
+/* Gear indicator */
+#hud-gear-box {
+  border-left: 3px solid var(--hud-green);
+}
+
+.gear-indicator {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.gear-D { color: var(--hud-green); text-shadow: 0 0 12px rgba(0, 255, 136, 0.5); }
+.gear-R { color: var(--hud-orange); text-shadow: 0 0 12px rgba(255, 149, 0, 0.5); }
+.gear-N { color: var(--hud-text-dim); }
+
 /* Throttle bar */
 #hud-throttle-box {
   min-width: 140px;
@@ -433,53 +410,37 @@ body {
   margin-top: 2px;
 }
 
-/* Vertical speed indicator */
-#hud-vsi-box .vsi-value {
+/* RPM gauge */
+#hud-rpm-box .rpm-value {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 14px;
-  line-height: 1;
+  color: var(--hud-cyan);
+  text-shadow: 0 0 8px rgba(0, 229, 255, 0.4);
+  margin-top: 2px;
 }
 
-#hud-vsi-box .vsi-value.positive {
-  color: var(--hud-green);
-  text-shadow: 0 0 8px rgba(0, 255, 136, 0.4);
-}
-
-#hud-vsi-box .vsi-value.negative {
-  color: var(--hud-red);
-  text-shadow: 0 0 8px rgba(255, 45, 85, 0.4);
-}
-
-#hud-vsi-box .vsi-value.zero {
-  color: var(--hud-text-dim);
-}
-
-/* ---- Center Crosshair ---- */
-#hud-crosshair {
-  position: absolute;
-  top: 50%; left: 50%;
-  transform: translate(-50%, -50%);
-  width: 80px;
-  height: 80px;
-  pointer-events: none;
-}
-
-#hud-crosshair svg {
+#hud-rpm-box .rpm-bar-container {
   width: 100%;
+  height: 8px;
+  background: rgba(0, 229, 255, 0.1);
+  border: 1px solid rgba(0, 229, 255, 0.2);
+  margin-top: 6px;
+  position: relative;
+  overflow: hidden;
+}
+
+#hud-rpm-box .rpm-bar-fill {
   height: 100%;
-  filter: drop-shadow(0 0 4px rgba(0, 229, 255, 0.5));
+  width: 0%;
+  background: linear-gradient(90deg, var(--hud-cyan-dim), var(--hud-cyan));
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.5);
+  transition: width 0.15s ease;
 }
 
-#hud-crosshair svg line {
-  stroke: var(--hud-cyan);
-  stroke-width: 1.5;
-}
-
-#hud-crosshair svg circle {
-  stroke: var(--hud-cyan);
-  stroke-width: 1;
-  fill: none;
+#hud-rpm-box .rpm-bar-fill.rpm-redzone {
+  background: linear-gradient(90deg, var(--hud-orange), var(--hud-red));
+  box-shadow: 0 0 10px rgba(255, 45, 85, 0.6);
 }
 
 /* ---- Right Panel ---- */
@@ -517,107 +478,6 @@ body {
 @keyframes livePulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
-}
-
-/* Score box */
-#hud-score-box {
-  border-left: 3px solid var(--hud-orange);
-}
-
-#hud-score-box .score-row {
-  display: flex;
-  gap: 12px;
-  margin-top: 4px;
-}
-
-#hud-score-box .score-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-#hud-score-box .score-num {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 18px;
-  line-height: 1;
-}
-
-#hud-score-box .score-kills {
-  color: var(--hud-green);
-  text-shadow: 0 0 8px rgba(0, 255, 136, 0.4);
-}
-
-#hud-score-box .score-deaths {
-  color: var(--hud-red);
-  text-shadow: 0 0 8px rgba(255, 45, 85, 0.4);
-}
-
-#hud-score-box .score-label {
-  font-size: 8px;
-  letter-spacing: 1.5px;
-  color: var(--hud-text-dim);
-  text-transform: uppercase;
-  margin-top: 2px;
-}
-
-/* Leaderboard */
-#hud-leaderboard-box {
-  width: 180px;
-}
-
-#hud-leaderboard-box .leaderboard-title {
-  font-family: var(--font-display);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 3px;
-  color: var(--hud-yellow);
-  text-shadow: 0 0 8px rgba(255, 215, 0, 0.4);
-  margin-bottom: 6px;
-  text-transform: uppercase;
-}
-
-#hud-leaderboard-box .leaderboard-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-#hud-leaderboard-box .leaderboard-entry {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 3px 0;
-  border-bottom: 1px solid rgba(0, 229, 255, 0.1);
-  font-size: 10px;
-}
-
-#hud-leaderboard-box .leaderboard-entry:last-child {
-  border-bottom: none;
-}
-
-#hud-leaderboard-box .lb-rank {
-  font-family: var(--font-display);
-  font-size: 9px;
-  font-weight: 700;
-  color: var(--hud-yellow);
-  min-width: 16px;
-}
-
-#hud-leaderboard-box .lb-name {
-  flex: 1;
-  color: var(--hud-text);
-  letter-spacing: 0.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin: 0 6px;
-}
-
-#hud-leaderboard-box .lb-score {
-  color: var(--hud-cyan);
-  font-size: 10px;
-  white-space: nowrap;
 }
 
 /* ---- Bottom Left Buttons ---- */
@@ -660,10 +520,10 @@ body {
   background: rgba(0, 255, 136, 0.1);
 }
 
-/* ---- View Selector (Bottom Center Above HP) ---- */
+/* ---- View Selector (Bottom Center) ---- */
 #hud-view-selector {
   position: absolute;
-  bottom: 56px; left: 50%;
+  bottom: 16px; left: 50%;
   transform: translateX(-50%);
   display: flex;
   gap: 2px;
@@ -699,116 +559,45 @@ body {
   text-shadow: 0 0 6px var(--hud-cyan);
 }
 
-/* ---- HP Bar (Bottom Center) ---- */
-#hud-hp-container {
-  position: absolute;
-  bottom: 16px; left: 50%;
-  transform: translateX(-50%);
-  width: 300px;
-  pointer-events: none;
-}
-
-#hud-hp-container .hp-label {
-  font-size: 9px;
-  letter-spacing: 2px;
-  color: var(--hud-text-dim);
-  text-transform: uppercase;
-  margin-bottom: 3px;
-  display: flex;
-  justify-content: space-between;
-}
-
-#hud-hp-container .hp-pct {
-  color: var(--hud-green);
-}
-
-#hud-hp-bar-track {
-  width: 100%;
-  height: 6px;
-  background: rgba(0, 229, 255, 0.1);
-  border: 1px solid rgba(0, 229, 255, 0.2);
-  position: relative;
-  overflow: hidden;
-}
-
-#hud-hp-bar-fill {
-  height: 100%;
-  width: 100%;
-  background: linear-gradient(90deg, var(--hud-green), #00ffaa);
-  box-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
-  transition: width 0.3s ease, background 0.5s ease;
-}
-
-#hud-hp-bar-fill.hp-warning {
-  background: linear-gradient(90deg, var(--hud-orange), var(--hud-yellow));
-  box-shadow: 0 0 10px rgba(255, 149, 0, 0.5);
-}
-
-#hud-hp-bar-fill.hp-critical {
-  background: linear-gradient(90deg, #cc0022, var(--hud-red));
-  box-shadow: 0 0 10px rgba(255, 45, 85, 0.6);
-  animation: hpPulse 0.6s ease infinite;
-}
-
-@keyframes hpPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
-}
-
-/* ---- Kill Feed (Top Right) ---- */
-#hud-kill-feed {
+/* ---- Notification Feed (Top Right) ---- */
+#hud-notify-feed {
   position: absolute;
   top: 50px; right: 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
   pointer-events: none;
-  width: 260px;
+  width: 220px;
   z-index: 950;
 }
 
-.kill-feed-entry {
+.notify-entry {
   padding: 6px 10px;
   background: rgba(0, 8, 16, 0.9);
-  border: 1px solid rgba(255, 45, 85, 0.3);
-  border-left: 3px solid var(--hud-red);
+  border: 1px solid var(--hud-border);
+  border-left: 3px solid var(--hud-cyan);
   font-size: 10px;
   color: var(--hud-text);
   letter-spacing: 0.5px;
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  animation: killSlideIn 0.3s ease forwards;
+  animation: notifySlideIn 0.3s ease forwards;
   opacity: 0;
   transform: translateX(30px);
 }
 
-.kill-feed-entry.fade-out {
-  animation: killFadeOut 0.5s ease forwards;
+.notify-entry.fade-out {
+  animation: notifyFadeOut 0.5s ease forwards;
 }
 
-@keyframes killSlideIn {
+@keyframes notifySlideIn {
   from { opacity: 0; transform: translateX(30px); }
   to { opacity: 1; transform: translateX(0); }
 }
 
-@keyframes killFadeOut {
+@keyframes notifyFadeOut {
   from { opacity: 1; transform: translateX(0); }
   to { opacity: 0; transform: translateX(30px); }
-}
-
-.kill-feed-entry .kill-icon {
-  color: var(--hud-red);
-  margin-right: 4px;
-}
-
-.kill-feed-entry .kill-attacker {
-  color: var(--hud-cyan);
-  font-weight: 700;
-}
-
-.kill-feed-entry .kill-victim {
-  color: var(--hud-orange);
-  font-weight: 700;
 }
 
 /* ---- Minimaps (bottom right) ---- */
@@ -868,8 +657,7 @@ body {
 /* ---- Responsive ---- */
 @media (max-width: 768px) {
   #hud-right-panel { display: none; }
-  #hud-kill-feed { display: none; }
+  #hud-notify-feed { display: none; }
   #hud-top-bar { font-size: 8px; letter-spacing: 1px; }
   .hud-info-box .hud-value { font-size: 16px; }
-  #hud-hp-container { width: 200px; }
 }

@@ -1,42 +1,38 @@
 // ============================================================
-// SKYWAR - Main Entry Point
-// CesiumJS + Three.js Hybrid Flight Simulator
+// CITYRIDE - Main Entry Point
+// CesiumJS + Three.js Hybrid Driving Simulator
 // ============================================================
 
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js';
-import { FlightEngine } from './flight.js';
-import { AirshipFlightEngine } from './flight-airship.js';
-import { Aircraft } from './aircraft.js';
-import { Airship } from './airship.js';
+import { CarPhysicsEngine } from './car-physics.js';
+import { Car } from './car.js';
 import { InputManager } from './input.js';
 import { CameraManager } from './camera.js';
 import { HUD } from './hud.js';
 import { MultiplayerClient } from './multiplayer.js';
 import { MinimapSystem } from './minimap.js';
+import { RoadNetwork } from './roads.js';
 
 // --- Cesium Ion Token (from WORLDVIEW project) ---
 Cesium.Ion.defaultAccessToken =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI3OWM1NTM2MC0xYWNhLTQ1ODktODNkZi0yY2JjYmNkZmM4ZGMiLCJpZCI6Mzk5NTY4LCJpYXQiOjE3NzI4NDk3ODl9.6UPVmkl95a8c8NfHTAbLreveci7-ax0NftY9LyZXTmo";
 
-// --- Spawn Locations (famous landmarks) ---
-// Spawn positions: placed so the landmark appears to the front-left.
-// heading = initial compass bearing (degrees)
+// --- Spawn Locations (city streets) ---
 const LOCATIONS = {
-  seoul:     { name: 'Seoul',         lat: 37.520,  lon: 127.120,  alt: 500,  heading: 300, desc: 'Lotte Tower ahead-left' },
-  london:    { name: 'London',        lat: 51.510,  lon: -0.100,   alt: 400,  heading: 250, desc: 'Big Ben & London Eye' },
-  newyork:   { name: 'New York',      lat: 40.670,  lon: -74.020,  alt: 500,  heading: 315, desc: 'Statue of Liberty ahead-left' },
-  paris:     { name: 'Paris',         lat: 48.850,  lon: 2.310,    alt: 400,  heading: 300, desc: 'Eiffel Tower ahead-left' },
-  sydney:    { name: 'Sydney',        lat: -33.870, lon: 151.230,  alt: 400,  heading: 280, desc: 'Opera House & Harbour Bridge' },
-  tokyo:     { name: 'Tokyo',         lat: 35.650,  lon: 139.760,  alt: 500,  heading: 310, desc: 'Tokyo Tower & Skytree' },
-  dubai:     { name: 'Dubai',         lat: 25.180,  lon: 55.260,   alt: 800,  heading: 30,  desc: 'Burj Khalifa ahead-left' },
-  rome:      { name: 'Rome',          lat: 41.900,  lon: 12.505,   alt: 400,  heading: 260, desc: 'Colosseum ahead-left' },
-  sanfran:   { name: 'San Francisco', lat: 37.830,  lon: -122.490, alt: 400,  heading: 135, desc: 'Golden Gate Bridge ahead-left' },
-  rio:       { name: 'Rio de Janeiro',lat: -22.960, lon: -43.200,  alt: 500,  heading: 310, desc: 'Cristo Redentor ahead-left' },
+  seoul:     { name: 'Seoul',         lat: 37.5045, lon: 127.0245, alt: 0, heading: 45,  desc: 'Teheran-ro, Gangnam' },
+  london:    { name: 'London',        lat: 51.5007, lon: -0.1246,  alt: 0, heading: 340, desc: 'Westminster Bridge' },
+  newyork:   { name: 'New York',      lat: 40.7484, lon: -73.9857, alt: 0, heading: 210, desc: '5th Avenue' },
+  paris:     { name: 'Paris',         lat: 48.8738, lon: 2.2950,   alt: 0, heading: 140, desc: 'Avenue Kléber' },
+  sydney:    { name: 'Sydney',        lat: -33.8660, lon: 151.2094, alt: 0, heading: 350, desc: 'George Street' },
+  tokyo:     { name: 'Tokyo',         lat: 35.6595, lon: 139.7005, alt: 0, heading: 270, desc: 'Shibuya Crossing' },
+  dubai:     { name: 'Dubai',         lat: 25.2048, lon: 55.2708,  alt: 0, heading: 200, desc: 'Sheikh Zayed Rd' },
+  rome:      { name: 'Rome',          lat: 41.8931, lon: 12.4831,  alt: 0, heading: 120, desc: 'Via dei Fori Imperiali' },
+  sanfran:   { name: 'San Francisco', lat: 37.7850, lon: -122.4064, alt: 0, heading: 210, desc: 'Market Street' },
+  rio:       { name: 'Rio de Janeiro',lat: -22.9711, lon: -43.1823, alt: 0, heading: 45,  desc: 'Av. Atlântica' },
 };
 
 // Default spawn
 let SPAWN = LOCATIONS.seoul;
-let AIRCRAFT_TYPE = 'jet'; // 'jet' or 'airship'
 
 // --- WebSocket server ---
 const WS_URL = `ws://${location.hostname || 'localhost'}:8765`;
@@ -46,8 +42,8 @@ let cesiumViewer = null;
 let threeRenderer = null;
 let threeScene = null;
 let threeCamera = null;
-let flightEngine = null;
-let aircraft = null;
+let carEngine = null;
+let car = null;
 let inputManager = null;
 let cameraManager = null;
 let hud = null;
@@ -55,12 +51,16 @@ let mp = null;
 let minimap = null;
 let lastTime = 0;
 let googleTileset = null;
-let lastFireTime = 0;
 let lastMinimapTime = 0;
-const FIRE_RATE_MS = 100; // 10 rounds per second
-const MINIMAP_INTERVAL_MS = 200; // update minimaps at ~5 Hz
+let lastTerrainSampleTime = 0;
+const MINIMAP_INTERVAL_MS = 200;
+const TERRAIN_SAMPLE_MS = 100;
+let roadNetwork = null;
+let roadsFetching = false;
+let lastRoadCheck = 0;
+const ROAD_CHECK_MS = 2000;
 
-// Other players: { playerId: { aircraft: Aircraft, lastState: {...} } }
+// Other players: { playerId: { car: Car, lastState: {...} } }
 const otherPlayers = {};
 
 // Scratch variables (reused each frame to avoid GC pressure)
@@ -104,30 +104,23 @@ async function init() {
     requestRenderMode: false,
   });
 
-  // Remove Cesium credits clutter
   cesiumViewer.cesiumWidget.creditContainer.style.display = "none";
-
-  // Enable depth test against terrain
   cesiumViewer.scene.globe.depthTestAgainstTerrain = true;
-
-  // Improve terrain detail
-  cesiumViewer.scene.globe.maximumScreenSpaceError = 1.5; // default 2, lower = sharper terrain
-  cesiumViewer.scene.globe.tileCacheSize = 1000;          // cache more terrain tiles
-
-  // Better rendering quality
+  cesiumViewer.scene.globe.maximumScreenSpaceError = 1.5;
+  cesiumViewer.scene.globe.tileCacheSize = 1000;
   cesiumViewer.scene.fog.enabled = true;
-  cesiumViewer.scene.fog.density = 0.00015;               // subtle distance fog
+  cesiumViewer.scene.fog.density = 0.00015;
 
   updateLoading("LOADING PHOTOREALISTIC 3D TILES...");
 
   // 2. Add Google Photorealistic 3D Tiles
   try {
     googleTileset = await Cesium.Cesium3DTileset.fromIonAssetId(2275207, {
-      maximumScreenSpaceError: 4,          // lower = sharper (default 16, was 8)
-      maximumMemoryUsage: 1024,            // MB — allow more tile caching
-      preloadWhenHidden: true,             // preload tiles behind camera
-      preferLeaves: true,                  // prefer leaf tiles (highest detail)
-      skipLevelOfDetail: true,             // skip intermediate LODs for faster loading
+      maximumScreenSpaceError: 4,
+      maximumMemoryUsage: 1024,
+      preloadWhenHidden: true,
+      preferLeaves: true,
+      skipLevelOfDetail: true,
       immediatelyLoadDesiredLevelOfDetail: true,
     });
     cesiumViewer.scene.primitives.add(googleTileset);
@@ -140,40 +133,57 @@ async function init() {
   // 3. Setup Three.js overlay
   initThreeJS();
 
-  updateLoading("SPAWNING AIRCRAFT...");
+  updateLoading("SPAWNING VEHICLE...");
 
-  // 4. Init game systems
-  if (AIRCRAFT_TYPE === 'airship') {
-    flightEngine = new AirshipFlightEngine(SPAWN.lat, SPAWN.lon, SPAWN.alt, SPAWN.heading || 0);
-    aircraft = new Airship(threeScene);
-  } else {
-    flightEngine = new FlightEngine(SPAWN.lat, SPAWN.lon, SPAWN.alt, SPAWN.heading || 0);
-    aircraft = new Aircraft(threeScene);
-  }
+  // 4. Get initial terrain height
+  const initialHeight = await getTerrainHeightAsync(SPAWN.lat, SPAWN.lon);
+
+  // 5. Init game systems
+  carEngine = new CarPhysicsEngine(SPAWN.lat, SPAWN.lon, SPAWN.heading || 0);
+  carEngine.setTerrainHeight(initialHeight);
+  car = new Car(threeScene);
   inputManager = new InputManager();
-  cameraManager = new CameraManager(cesiumViewer, AIRCRAFT_TYPE);
+  cameraManager = new CameraManager(cesiumViewer, 'car');
   hud = new HUD();
   hud.setLocation(SPAWN.name.toUpperCase());
 
-  // View selector: click to change camera mode
+  // View selector
   hud._onViewSelect = (modeKey) => {
     cameraManager.setMode(modeKey);
     const mode = cameraManager.getCurrentMode();
     cesiumViewer.scene.screenSpaceCameraController.enableInputs = (mode === 'FREE');
   };
 
-  // 5. Connect multiplayer
+  // 6. Load road network
+  updateLoading("LOADING ROAD NETWORK...");
+  roadNetwork = new RoadNetwork();
+  try {
+    await roadNetwork.fetchRoads(SPAWN.lat, SPAWN.lon, 2000);
+    console.log('[CITYRIDE] Road network loaded');
+    // Snap initial position to nearest road
+    const snap = roadNetwork.snapToRoad(SPAWN.lat, SPAWN.lon);
+    if (snap && snap.distance < 50) {
+      carEngine.setPosition(snap.lat, snap.lon);
+      carEngine.heading = snap.heading;
+      console.log('[CITYRIDE] Snapped to road, dist:', snap.distance.toFixed(1), 'm');
+    }
+  } catch (e) {
+    console.warn('[CITYRIDE] Road fetch failed, driving unconstrained:', e);
+    hud.showNotify('Road data unavailable', 3000);
+  }
+
+  // 7. Connect multiplayer
   updateLoading("CONNECTING TO SERVER...");
   mp = new MultiplayerClient(WS_URL);
   initMultiplayer();
 
-  // 6. Init dual minimaps
+  // 7. Init dual minimaps
   updateLoading("INITIALIZING MINIMAPS...");
   minimap = new MinimapSystem(cesiumViewer);
 
-  // 7. Set initial camera (facing same direction as spawn heading)
+  // 8. Set initial camera
   cesiumViewer.camera.setView({
-    destination: Cesium.Cartesian3.fromDegrees(SPAWN.lon, SPAWN.lat, SPAWN.alt + 50),
+    destination: Cesium.Cartesian3.fromDegrees(SPAWN.lon, SPAWN.lat, initialHeight + 10),
     orientation: {
       heading: Cesium.Math.toRadians(SPAWN.heading || 0),
       pitch: Cesium.Math.toRadians(-15),
@@ -181,12 +191,10 @@ async function init() {
     },
   });
 
-  // Disable default camera controls (we manage camera ourselves)
   cesiumViewer.scene.screenSpaceCameraController.enableInputs = false;
 
   updateLoading(`SYSTEMS ONLINE — ${SPAWN.name.toUpperCase()} — ${mp.isConnected() ? "MULTIPLAYER" : "OFFLINE"}`);
 
-  // Hide loading screen
   setTimeout(() => {
     const loadingEl = document.getElementById("loading-screen");
     if (loadingEl) {
@@ -195,9 +203,29 @@ async function init() {
     }
   }, 500);
 
-  // 6. Start game loop
   lastTime = performance.now();
   requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+// TERRAIN HEIGHT HELPERS
+// ============================================================
+
+async function getTerrainHeightAsync(lat, lon) {
+  try {
+    const terrainProvider = await Cesium.CesiumTerrainProvider.fromIonAssetId(1);
+    const positions = [Cesium.Cartographic.fromDegrees(lon, lat)];
+    const updated = await Cesium.sampleTerrainMostDetailed(terrainProvider, positions);
+    return updated[0].height || 0;
+  } catch (e) {
+    console.warn('Terrain sampling failed, using 0:', e);
+    return 0;
+  }
+}
+
+function getTerrainHeight(lat, lon) {
+  const carto = Cesium.Cartographic.fromDegrees(lon, lat);
+  return cesiumViewer.scene.globe.getHeight(carto) || 0;
 }
 
 // ============================================================
@@ -223,7 +251,6 @@ function initThreeJS() {
     100000
   );
 
-  // Lighting
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
   threeScene.add(ambientLight);
 
@@ -231,7 +258,6 @@ function initThreeJS() {
   dirLight.position.set(100, 200, 100);
   threeScene.add(dirLight);
 
-  // Handle resize
   window.addEventListener("resize", () => {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -248,7 +274,7 @@ function initThreeJS() {
 function gameLoop(now) {
   requestAnimationFrame(gameLoop);
 
-  const dt = Math.min((now - lastTime) / 1000, 0.1); // cap delta at 100ms
+  const dt = Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
 
   // 1. Process input
@@ -260,87 +286,125 @@ function gameLoop(now) {
     const mode = cameraManager.getCurrentMode();
     cesiumViewer.scene.screenSpaceCameraController.enableInputs = (mode === 'FREE');
     hud.setActiveView(mode);
-    hud.showKillFeed(`Camera: ${cameraManager.getModeLabel()}`, 1500);
+    hud.showNotify(`Camera: ${cameraManager.getModeLabel()}`, 1500);
   }
-
-  // Build flight inputs
-  const flightInputs = {
-    throttle: rawInput.throttleUp ? 1 : rawInput.throttleDown ? -1 : 0,
-    pitch: rawInput.pitchUp ? 1 : rawInput.pitchDown ? -1 : 0,
-    roll: rawInput.rollRight ? 1 : rawInput.rollLeft ? -1 : 0,
-    yaw: rawInput.yawRight ? 1 : rawInput.yawLeft ? -1 : 0,
-  };
 
   // Consume toggles
   inputManager.consumeToggles();
 
-  // 2. Update flight physics
-  flightEngine.update(dt, flightInputs);
-  const state = flightEngine.getState();
+  // 2. Sample terrain height (throttled)
+  if (now - lastTerrainSampleTime > TERRAIN_SAMPLE_MS) {
+    const currentState = carEngine.getState();
+    const h = getTerrainHeight(currentState.lat, currentState.lon);
+    if (h !== undefined && h !== null) {
+      carEngine.setTerrainHeight(h);
+    }
+    lastTerrainSampleTime = now;
+  }
 
-  // 3. Position local aircraft in Three.js (using scratch variables)
+  // 3. Update car physics
+  const carInputs = {
+    gas: rawInput.gas,
+    brake: rawInput.brake,
+    steerLeft: rawInput.steerLeft,
+    steerRight: rawInput.steerRight,
+    handbrake: rawInput.handbrake,
+  };
+  carEngine.update(dt, carInputs);
+
+  // --- Road Constraint ---
+  if (roadNetwork && roadNetwork.isLoaded()) {
+    const snap = roadNetwork.snapToRoad(carEngine.lat, carEngine.lon);
+    if (snap && snap.distance < 30) {
+      // Snap position to road
+      carEngine.setPosition(snap.lat, snap.lon);
+
+      // Blend heading toward road heading (soft constraint)
+      const roadHeading = snap.heading;
+      let headingDiff = roadHeading - carEngine.heading;
+      // Normalize to [-PI, PI]
+      if (headingDiff > Math.PI) headingDiff -= 2 * Math.PI;
+      if (headingDiff < -Math.PI) headingDiff += 2 * Math.PI;
+
+      // Roads are bidirectional: flip if heading ~180° off
+      if (Math.abs(headingDiff) > Math.PI / 2) {
+        headingDiff += (headingDiff > 0) ? -Math.PI : Math.PI;
+      }
+
+      // Stronger blend at speed, weaker when slow (allow turning at intersections)
+      const speedFactor = Math.min(Math.abs(carEngine.speed) / 15, 1);
+      const blendStrength = 0.15 * speedFactor;
+      carEngine.heading += headingDiff * blendStrength;
+    }
+  }
+
+  const state = carEngine.getState();
+
+  // 4. Position local car in Three.js (using scratch variables)
   const cameraCartesian = cesiumViewer.camera.positionWC;
   const transform = Cesium.Transforms.eastNorthUpToFixedFrame(cameraCartesian, undefined, _scratch.transform);
   const invTransform = Cesium.Matrix4.inverse(transform, _scratch.invTransform);
 
-  // Local player aircraft
-  const aircraftCartesian = Cesium.Cartesian3.fromDegrees(state.lon, state.lat, state.alt, undefined, _scratch.cartesian);
-  const enuPos = Cesium.Matrix4.multiplyByPoint(invTransform, aircraftCartesian, _scratch.enuPos);
+  const carCartesian = Cesium.Cartesian3.fromDegrees(state.lon, state.lat, state.alt, undefined, _scratch.cartesian);
+  const enuPos = Cesium.Matrix4.multiplyByPoint(invTransform, carCartesian, _scratch.enuPos);
 
   // Map ENU to Three.js: X=East, Y=Up, Z=-North
-  aircraft.getMesh().position.set(enuPos.x, enuPos.z, -enuPos.y);
-  aircraft.getMesh().rotation.set(0, 0, 0);
-  aircraft.getMesh().rotation.order = 'YXZ';
-  aircraft.getMesh().rotation.y = -Cesium.Math.toRadians(state.heading);
-  aircraft.getMesh().rotation.x = Cesium.Math.toRadians(state.pitch);
-  aircraft.getMesh().rotation.z = -Cesium.Math.toRadians(state.roll);
+  car.getMesh().position.set(enuPos.x, enuPos.z, -enuPos.y);
+  car.getMesh().rotation.set(0, 0, 0);
+  car.getMesh().rotation.order = 'YXZ';
+  car.getMesh().rotation.y = -Cesium.Math.toRadians(state.heading);
+  car.getMesh().rotation.x = Cesium.Math.toRadians(state.pitch);
+  car.getMesh().rotation.z = -Cesium.Math.toRadians(state.roll);
 
-  // Afterburner based on throttle
-  aircraft.setThrottle(state.throttle / 100);
+  // Update car visuals
+  car.setWheelSpin(state.speedMps, dt);
+  car.setSteering(state.steerAngle);
+  car.setBrakeLights(rawInput.brake || rawInput.handbrake);
 
-  // Fire projectiles (rate limited)
-  if (rawInput.fire && now - lastFireTime > FIRE_RATE_MS) {
-    aircraft.fire();
-    if (mp) mp.sendFire(state);
-    lastFireTime = now;
-  }
-  aircraft.updateProjectiles(dt);
-
-  // 4. Send state to multiplayer server (throttled internally to 10 Hz)
+  // 5. Send state to multiplayer server
   if (mp) mp.sendState(state);
 
-  // 5. Update other players' aircraft positions
+  // 6. Update other players
   updateOtherPlayers(invTransform);
 
-  // 6. Update camera
+  // 7. Update camera
   cameraManager.update(state, dt);
 
-  // 7. Sync Three.js camera with Cesium camera
+  // 8. Sync Three.js camera with Cesium camera
   syncThreeCamera();
 
-  // 8. Render Three.js overlay
+  // 9. Render Three.js overlay
   threeRenderer.clear();
   threeRenderer.render(threeScene, threeCamera);
 
-  // 9. Update HUD
-  const myKills = mp ? (mp.getPlayers()[mp.getPlayerId()]?.kills || 0) : 0;
-  const myDeaths = mp ? (mp.getPlayers()[mp.getPlayerId()]?.deaths || 0) : 0;
+  // 10. Update HUD
   hud.update({
-    speed: Math.round(state.speed),
-    altitude: Math.round(state.alt * 3.281),       // meters → feet
-    throttle: state.throttle / 100,                  // 0-100 → 0-1
-    verticalSpeed: Math.round(state.verticalSpeed * 196.85), // m/s → fpm
-    hp: 100,
-    kills: myKills,
-    deaths: myDeaths,
+    speed: state.speed,
+    gear: state.gear,
+    throttle: state.throttle / 100,
+    rpm: state.rpm,
   });
   if (mp) hud.setOnlinePlayers(mp.getPlayerCount());
 
-  // 10. Update minimaps (throttled to ~5 Hz)
+  // 11. Update minimaps (throttled)
   if (minimap && now - lastMinimapTime > MINIMAP_INTERVAL_MS) {
     minimap.update(state);
     if (mp) minimap.updateOtherPlayers(mp.getPlayers(), mp.getPlayerId());
     lastMinimapTime = now;
+  }
+
+  // 12. Road data refetch check (throttled)
+  if (roadNetwork && roadNetwork.isLoaded() && !roadsFetching && now - lastRoadCheck > ROAD_CHECK_MS) {
+    lastRoadCheck = now;
+    if (roadNetwork.needsRefetch(carEngine.lat, carEngine.lon)) {
+      roadsFetching = true;
+      roadNetwork.fetchRoads(carEngine.lat, carEngine.lon, 2000)
+        .then(() => { roadsFetching = false; })
+        .catch((e) => {
+          console.warn('[CITYRIDE] Road refetch failed:', e);
+          roadsFetching = false;
+        });
+    }
   }
 }
 
@@ -350,54 +414,32 @@ function gameLoop(now) {
 
 function initMultiplayer() {
   mp.onConnect((playerId) => {
-    console.log('[SKYWAR] Connected as', playerId);
+    console.log('[CITYRIDE] Connected as', playerId);
   });
 
   mp.onPlayers((players) => {
     const myId = mp.getPlayerId();
 
-    // Spawn/update other players
     for (const [pid, pState] of Object.entries(players)) {
       if (pid === myId) continue;
       if (!otherPlayers[pid]) {
-        // Spawn a new aircraft for this player
         otherPlayers[pid] = {
-          aircraft: new Aircraft(threeScene),
+          car: new Car(threeScene),
           lastState: pState,
         };
       }
       otherPlayers[pid].lastState = pState;
     }
 
-    // Remove players that have left
     for (const pid of Object.keys(otherPlayers)) {
       if (!players[pid]) {
-        otherPlayers[pid].aircraft.dispose();
+        otherPlayers[pid].car.dispose();
         delete otherPlayers[pid];
       }
     }
   });
-
-  mp.onKill((kill) => {
-    const attackerName = kill.attacker;
-    const victimName = kill.victim;
-    hud.showKillFeed(`${attackerName} destroyed ${victimName}`);
-  });
-
-  mp.onLeaderboard((entries) => {
-    hud.setLeaderboard(entries);
-  });
-
-  // Request leaderboard every 5 seconds
-  setInterval(() => {
-    if (mp.isConnected()) mp.requestLeaderboard();
-  }, 5000);
 }
 
-/**
- * Position other players' aircraft in Three.js relative to camera.
- * @param {Cesium.Matrix4} invTransform — inverse ENU transform at camera
- */
 function updateOtherPlayers(invTransform) {
   const tempCartesian = new Cesium.Cartesian3();
   const tempENU = new Cesium.Cartesian3();
@@ -407,7 +449,7 @@ function updateOtherPlayers(invTransform) {
     const pos = Cesium.Cartesian3.fromDegrees(s.lon, s.lat, s.alt, undefined, tempCartesian);
     const enu = Cesium.Matrix4.multiplyByPoint(invTransform, pos, tempENU);
 
-    const mesh = entry.aircraft.getMesh();
+    const mesh = entry.car.getMesh();
     mesh.position.set(enu.x, enu.z, -enu.y);
     mesh.rotation.set(0, 0, 0);
     mesh.rotation.order = 'YXZ';
@@ -415,7 +457,7 @@ function updateOtherPlayers(invTransform) {
     mesh.rotation.x = Cesium.Math.toRadians(s.pitch);
     mesh.rotation.z = -Cesium.Math.toRadians(s.roll);
 
-    entry.aircraft.setThrottle((s.throttle || 0) / 100);
+    entry.car.setThrottle((s.throttle || 0) / 100);
   }
 }
 
@@ -425,20 +467,15 @@ function updateOtherPlayers(invTransform) {
 
 function syncThreeCamera() {
   const cesiumCamera = cesiumViewer.camera;
-
-  // Three.js camera at origin (aircraft positions are relative to camera)
   threeCamera.position.set(0, 0, 0);
 
-  // Reuse the ENU transform already computed in gameLoop
   const cameraPos = cesiumCamera.positionWC;
   const transform = Cesium.Transforms.eastNorthUpToFixedFrame(cameraPos, undefined, _scratch.transform);
   const invTransform = Cesium.Matrix4.inverse(transform, _scratch.invTransform);
 
-  // Get camera direction and up in ENU (reuse scratch)
   const dirENU = Cesium.Matrix4.multiplyByPointAsVector(invTransform, cesiumCamera.directionWC, _scratch.dirENU);
   const upENU = Cesium.Matrix4.multiplyByPointAsVector(invTransform, cesiumCamera.upWC, _scratch.upENU);
 
-  // Map ENU to Three.js (reuse vectors)
   _threeDir.set(dirENU.x, dirENU.z, -dirENU.y);
   _threeUp.set(upENU.x, upENU.z, -upENU.y);
 
@@ -446,7 +483,6 @@ function syncThreeCamera() {
   threeCamera.up.copy(_threeUp);
   threeCamera.lookAt(_threeTarget);
 
-  // Match FOV
   threeCamera.fov = Cesium.Math.toDegrees(cesiumCamera.frustum.fovy);
   threeCamera.updateProjectionMatrix();
 }
@@ -468,7 +504,6 @@ function initSpawnMenu() {
   const grid = document.getElementById('location-grid');
   let selectedLocation = 'seoul';
 
-  // Populate location buttons
   for (const [key, loc] of Object.entries(LOCATIONS)) {
     const btn = document.createElement('button');
     btn.className = 'location-btn' + (key === selectedLocation ? ' selected' : '');
@@ -485,20 +520,9 @@ function initSpawnMenu() {
     grid.appendChild(btn);
   }
 
-  // Aircraft buttons
-  document.querySelectorAll('.aircraft-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.aircraft-btn').forEach(b => b.classList.remove('selected'));
-      btn.classList.add('selected');
-      AIRCRAFT_TYPE = btn.dataset.type;
-    });
-  });
-
-  // Launch button
   document.getElementById('spawn-go-btn').addEventListener('click', () => {
     SPAWN = LOCATIONS[selectedLocation];
 
-    // Hide spawn screen, show loading
     const spawnScreen = document.getElementById('spawn-screen');
     spawnScreen.classList.add('hidden');
     setTimeout(() => spawnScreen.remove(), 600);
@@ -507,7 +531,7 @@ function initSpawnMenu() {
     loadingScreen.style.display = '';
 
     init().catch((err) => {
-      console.error("SKYWAR init failed:", err);
+      console.error("CITYRIDE init failed:", err);
       updateLoading("ERROR: " + err.message);
     });
   });
