@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SKYWAR - Multiplayer Flight Combat</title>
+
+  <!-- CesiumJS -->
+  <script src="https://cesium.com/downloads/cesiumjs/releases/1.115/Build/Cesium/Cesium.js"></script>
+  <link href="https://cesium.com/downloads/cesiumjs/releases/1.115/Build/Cesium/Widgets/widgets.css" rel="stylesheet" />
+
+  <!-- HUD Styles -->
+  <link href="css/hud.css" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- Spawn Selection Screen -->
+  <div id="spawn-screen">
+    <div class="spawn-header">
+      <div class="logo-text">SKYWAR</div>
+      <div class="spawn-subtitle">SELECT LOCATION & AIRCRAFT</div>
+    </div>
+
+    <div class="spawn-content">
+      <!-- Aircraft Selection -->
+      <div class="spawn-section">
+        <div class="spawn-section-title">AIRCRAFT</div>
+        <div class="aircraft-select">
+          <button class="aircraft-btn selected" data-type="jet">
+            <div class="aircraft-icon">&#9992;</div>
+            <div class="aircraft-name">F-16 FIGHTER</div>
+            <div class="aircraft-desc">Fast &amp; agile combat jet</div>
+          </button>
+          <button class="aircraft-btn" data-type="airship">
+            <div class="aircraft-icon">&#9729;</div>
+            <div class="aircraft-name">ZEPPELIN</div>
+            <div class="aircraft-desc">Slow scenic airship</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Location Selection -->
+      <div class="spawn-section">
+        <div class="spawn-section-title">DESTINATION</div>
+        <div class="location-grid" id="location-grid"></div>
+      </div>
+    </div>
+
+    <button id="spawn-go-btn" class="spawn-go">LAUNCH &#9654;</button>
+  </div>
+
+  <!-- Loading Screen (shown after spawn selection) -->
+  <div id="loading-screen" style="display:none;">
+    <div class="logo-text">SKYWAR</div>
+    <div class="loading-bar"></div>
+    <div class="loading-text">INITIALIZING FLIGHT SYSTEMS...</div>
+  </div>
+
+  <!-- Cesium 3D Globe -->
+  <div id="cesiumContainer"></div>
+
+  <!-- Three.js overlay canvas -->
+  <canvas id="threeCanvas"></canvas>
+
+  <!-- HUD is dynamically created by hud.js -->
+  <!-- Scanlines + overlay are also created by hud.js -->
+
+  <!-- Scripts -->
+  <script type="module" src="js/main.js?v=3"></script>
+
+</body>
+</html>

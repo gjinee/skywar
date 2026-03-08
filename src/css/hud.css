@@ -1,0 +1,875 @@
+/* ============================================================
+   FLIGHT SIMULATOR HUD - Military/Cyber Avionics Overlay
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
+
+:root {
+  --hud-cyan: #00e5ff;
+  --hud-cyan-dim: #00798a;
+  --hud-green: #00ff88;
+  --hud-red: #ff2d55;
+  --hud-orange: #ff9500;
+  --hud-yellow: #ffd700;
+  --hud-purple: #bf5af2;
+  --hud-bg: rgba(0, 8, 16, 0.85);
+  --hud-bg-solid: #000810;
+  --hud-border: rgba(0, 229, 255, 0.3);
+  --hud-text: #c0e8f0;
+  --hud-text-dim: #5a7a82;
+  --font-mono: 'Share Tech Mono', 'Consolas', monospace;
+  --font-display: 'Orbitron', sans-serif;
+  --font-ui: 'Rajdhani', sans-serif;
+}
+
+/* ---- Reset & Base ---- */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #000;
+  color: var(--hud-text);
+  font-family: var(--font-mono);
+  overflow: hidden;
+}
+
+/* ---- Cesium Container ---- */
+#cesiumContainer {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+}
+
+/* Hide Cesium default UI */
+.cesium-viewer-toolbar,
+.cesium-viewer-animationContainer,
+.cesium-viewer-timelineContainer,
+.cesium-viewer-fullscreenContainer,
+.cesium-viewer-infoBoxContainer,
+.cesium-viewer-geocoderContainer,
+.cesium-viewer-bottom {
+  display: none !important;
+}
+
+/* ---- Three.js Overlay Canvas ---- */
+#threeCanvas {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* ---- Spawn Selection Screen ---- */
+#spawn-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  background: var(--hud-bg-solid);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 20px;
+  overflow-y: auto;
+}
+
+#spawn-screen.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+.spawn-header {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.spawn-subtitle {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--hud-text-dim);
+  letter-spacing: 4px;
+  margin-top: 8px;
+}
+
+.spawn-content {
+  max-width: 800px;
+  width: 100%;
+}
+
+.spawn-section {
+  margin-bottom: 24px;
+}
+
+.spawn-section-title {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hud-cyan);
+  letter-spacing: 4px;
+  margin-bottom: 12px;
+  text-shadow: 0 0 10px rgba(0, 229, 255, 0.4);
+  border-bottom: 1px solid var(--hud-border);
+  padding-bottom: 6px;
+}
+
+/* Aircraft buttons */
+.aircraft-select {
+  display: flex;
+  gap: 12px;
+}
+
+.aircraft-btn {
+  flex: 1;
+  padding: 16px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  color: var(--hud-text);
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.2s ease;
+  font-family: var(--font-mono);
+}
+
+.aircraft-btn:hover {
+  border-color: var(--hud-cyan);
+  background: rgba(0, 229, 255, 0.05);
+}
+
+.aircraft-btn.selected {
+  border-color: var(--hud-cyan);
+  background: rgba(0, 229, 255, 0.1);
+  box-shadow: 0 0 15px rgba(0, 229, 255, 0.2);
+}
+
+.aircraft-icon {
+  font-size: 32px;
+  margin-bottom: 6px;
+}
+
+.aircraft-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--hud-cyan);
+  letter-spacing: 2px;
+  margin-bottom: 4px;
+}
+
+.aircraft-desc {
+  font-size: 10px;
+  color: var(--hud-text-dim);
+}
+
+/* Location grid */
+.location-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.location-btn {
+  padding: 12px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  color: var(--hud-text);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s ease;
+  font-family: var(--font-mono);
+}
+
+.location-btn:hover {
+  border-color: var(--hud-cyan);
+  background: rgba(0, 229, 255, 0.05);
+}
+
+.location-btn.selected {
+  border-color: var(--hud-green);
+  background: rgba(0, 255, 136, 0.08);
+  box-shadow: 0 0 12px rgba(0, 255, 136, 0.15);
+}
+
+.location-btn .loc-name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--hud-cyan);
+  letter-spacing: 1px;
+  margin-bottom: 2px;
+}
+
+.location-btn.selected .loc-name {
+  color: var(--hud-green);
+}
+
+.location-btn .loc-desc {
+  font-size: 9px;
+  color: var(--hud-text-dim);
+}
+
+/* Launch button */
+.spawn-go {
+  margin-top: 20px;
+  padding: 14px 48px;
+  background: rgba(0, 229, 255, 0.1);
+  border: 2px solid var(--hud-cyan);
+  color: var(--hud-cyan);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-shadow: 0 0 12px rgba(0, 229, 255, 0.5);
+}
+
+.spawn-go:hover {
+  background: rgba(0, 229, 255, 0.2);
+  box-shadow: 0 0 30px rgba(0, 229, 255, 0.3);
+  transform: scale(1.02);
+}
+
+/* ---- Loading Screen ---- */
+#loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: var(--hud-bg-solid);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  transition: opacity 0.8s ease;
+}
+
+#loading-screen.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#loading-screen .logo-text {
+  font-family: var(--font-display);
+  font-size: 42px;
+  font-weight: 900;
+  color: var(--hud-cyan);
+  letter-spacing: 10px;
+  text-shadow: 0 0 40px rgba(0, 229, 255, 0.6);
+}
+
+#loading-screen .loading-bar {
+  width: 240px;
+  height: 2px;
+  background: rgba(0, 229, 255, 0.2);
+  position: relative;
+  overflow: hidden;
+}
+
+#loading-screen .loading-bar::after {
+  content: '';
+  position: absolute;
+  left: -50%;
+  width: 50%;
+  height: 100%;
+  background: var(--hud-cyan);
+  animation: loadSlide 1.2s ease infinite;
+}
+
+@keyframes loadSlide {
+  0% { left: -50%; }
+  100% { left: 100%; }
+}
+
+#loading-screen .loading-text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--hud-text-dim);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+/* ---- Scanline Overlay ---- */
+#scanlines {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none;
+  z-index: 10000;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.03) 2px,
+    rgba(0, 0, 0, 0.03) 4px
+  );
+}
+
+/* ---- Full-Screen HUD Overlay ---- */
+#hud-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 900;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  color: var(--hud-text);
+  overflow: hidden;
+}
+
+#hud-overlay * {
+  box-sizing: border-box;
+}
+
+/* ---- Top Bar / Controls Hint ---- */
+#hud-top-bar {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6px 16px;
+  background: rgba(0, 8, 16, 0.9);
+  border-bottom: 1px solid var(--hud-border);
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: var(--hud-text-dim);
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+#hud-top-bar .controls-hint {
+  color: var(--hud-cyan-dim);
+  text-shadow: 0 0 6px rgba(0, 229, 255, 0.3);
+}
+
+#hud-top-bar .controls-hint span {
+  color: var(--hud-cyan);
+}
+
+#hud-top-bar .location-indicator {
+  position: absolute;
+  right: 16px;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--hud-green);
+  letter-spacing: 2px;
+  text-shadow: 0 0 8px rgba(0, 255, 136, 0.4);
+}
+
+/* ---- Left Panel ---- */
+#hud-left-panel {
+  position: absolute;
+  top: 50px; left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+/* Shared info-box style */
+.hud-info-box {
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  border-left: 3px solid var(--hud-cyan);
+  padding: 8px 12px;
+  font-size: 10px;
+  min-width: 140px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.hud-info-box .hud-label {
+  color: var(--hud-text-dim);
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.hud-info-box .hud-value {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 22px;
+  color: var(--hud-cyan);
+  text-shadow: 0 0 12px rgba(0, 229, 255, 0.5);
+  line-height: 1;
+}
+
+.hud-info-box .hud-unit {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--hud-text-dim);
+  letter-spacing: 2px;
+  margin-left: 4px;
+}
+
+/* Throttle bar */
+#hud-throttle-box {
+  min-width: 140px;
+}
+
+#hud-throttle-box .throttle-bar-container {
+  width: 100%;
+  height: 8px;
+  background: rgba(0, 229, 255, 0.1);
+  border: 1px solid rgba(0, 229, 255, 0.2);
+  margin-top: 6px;
+  position: relative;
+  overflow: hidden;
+}
+
+#hud-throttle-box .throttle-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--hud-cyan-dim), var(--hud-cyan));
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.5);
+  transition: width 0.15s ease;
+}
+
+#hud-throttle-box .throttle-pct {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--hud-cyan);
+  text-shadow: 0 0 8px rgba(0, 229, 255, 0.4);
+  margin-top: 2px;
+}
+
+/* Vertical speed indicator */
+#hud-vsi-box .vsi-value {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+}
+
+#hud-vsi-box .vsi-value.positive {
+  color: var(--hud-green);
+  text-shadow: 0 0 8px rgba(0, 255, 136, 0.4);
+}
+
+#hud-vsi-box .vsi-value.negative {
+  color: var(--hud-red);
+  text-shadow: 0 0 8px rgba(255, 45, 85, 0.4);
+}
+
+#hud-vsi-box .vsi-value.zero {
+  color: var(--hud-text-dim);
+}
+
+/* ---- Center Crosshair ---- */
+#hud-crosshair {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 80px;
+  height: 80px;
+  pointer-events: none;
+}
+
+#hud-crosshair svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 4px rgba(0, 229, 255, 0.5));
+}
+
+#hud-crosshair svg line {
+  stroke: var(--hud-cyan);
+  stroke-width: 1.5;
+}
+
+#hud-crosshair svg circle {
+  stroke: var(--hud-cyan);
+  stroke-width: 1;
+  fill: none;
+}
+
+/* ---- Right Panel ---- */
+#hud-right-panel {
+  position: absolute;
+  top: 50px; right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+  pointer-events: none;
+  min-width: 160px;
+}
+
+/* Online players */
+#hud-online-box {
+  border-left: 3px solid var(--hud-green);
+}
+
+#hud-online-box .hud-value {
+  font-size: 14px;
+  color: var(--hud-green);
+  text-shadow: 0 0 8px rgba(0, 255, 136, 0.4);
+}
+
+.live-dot {
+  display: inline-block;
+  width: 6px; height: 6px;
+  background: var(--hud-green);
+  border-radius: 50%;
+  margin-right: 4px;
+  animation: livePulse 1.5s ease infinite;
+}
+
+@keyframes livePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+/* Score box */
+#hud-score-box {
+  border-left: 3px solid var(--hud-orange);
+}
+
+#hud-score-box .score-row {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+#hud-score-box .score-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#hud-score-box .score-num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1;
+}
+
+#hud-score-box .score-kills {
+  color: var(--hud-green);
+  text-shadow: 0 0 8px rgba(0, 255, 136, 0.4);
+}
+
+#hud-score-box .score-deaths {
+  color: var(--hud-red);
+  text-shadow: 0 0 8px rgba(255, 45, 85, 0.4);
+}
+
+#hud-score-box .score-label {
+  font-size: 8px;
+  letter-spacing: 1.5px;
+  color: var(--hud-text-dim);
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+/* Leaderboard */
+#hud-leaderboard-box {
+  width: 180px;
+}
+
+#hud-leaderboard-box .leaderboard-title {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: var(--hud-yellow);
+  text-shadow: 0 0 8px rgba(255, 215, 0, 0.4);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+
+#hud-leaderboard-box .leaderboard-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#hud-leaderboard-box .leaderboard-entry {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(0, 229, 255, 0.1);
+  font-size: 10px;
+}
+
+#hud-leaderboard-box .leaderboard-entry:last-child {
+  border-bottom: none;
+}
+
+#hud-leaderboard-box .lb-rank {
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--hud-yellow);
+  min-width: 16px;
+}
+
+#hud-leaderboard-box .lb-name {
+  flex: 1;
+  color: var(--hud-text);
+  letter-spacing: 0.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0 6px;
+}
+
+#hud-leaderboard-box .lb-score {
+  color: var(--hud-cyan);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+/* ---- Bottom Left Buttons ---- */
+#hud-bottom-left {
+  position: absolute;
+  bottom: 60px; left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.hud-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  color: var(--hud-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  text-transform: uppercase;
+}
+
+.hud-btn:hover {
+  border-color: var(--hud-cyan);
+  color: var(--hud-cyan);
+  background: rgba(0, 229, 255, 0.1);
+}
+
+.hud-btn.active {
+  border-color: var(--hud-green);
+  color: var(--hud-green);
+  background: rgba(0, 255, 136, 0.1);
+}
+
+/* ---- View Selector (Bottom Center Above HP) ---- */
+#hud-view-selector {
+  position: absolute;
+  bottom: 56px; left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  pointer-events: auto;
+  z-index: 20;
+}
+
+.view-btn {
+  padding: 4px 10px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  color: var(--hud-text-dim);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-transform: uppercase;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.view-btn:hover {
+  border-color: var(--hud-cyan);
+  color: var(--hud-cyan);
+  background: rgba(0, 229, 255, 0.1);
+}
+
+.view-btn.active {
+  border-color: var(--hud-cyan);
+  color: var(--hud-cyan);
+  background: rgba(0, 229, 255, 0.15);
+  text-shadow: 0 0 6px var(--hud-cyan);
+}
+
+/* ---- HP Bar (Bottom Center) ---- */
+#hud-hp-container {
+  position: absolute;
+  bottom: 16px; left: 50%;
+  transform: translateX(-50%);
+  width: 300px;
+  pointer-events: none;
+}
+
+#hud-hp-container .hp-label {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--hud-text-dim);
+  text-transform: uppercase;
+  margin-bottom: 3px;
+  display: flex;
+  justify-content: space-between;
+}
+
+#hud-hp-container .hp-pct {
+  color: var(--hud-green);
+}
+
+#hud-hp-bar-track {
+  width: 100%;
+  height: 6px;
+  background: rgba(0, 229, 255, 0.1);
+  border: 1px solid rgba(0, 229, 255, 0.2);
+  position: relative;
+  overflow: hidden;
+}
+
+#hud-hp-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, var(--hud-green), #00ffaa);
+  box-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+  transition: width 0.3s ease, background 0.5s ease;
+}
+
+#hud-hp-bar-fill.hp-warning {
+  background: linear-gradient(90deg, var(--hud-orange), var(--hud-yellow));
+  box-shadow: 0 0 10px rgba(255, 149, 0, 0.5);
+}
+
+#hud-hp-bar-fill.hp-critical {
+  background: linear-gradient(90deg, #cc0022, var(--hud-red));
+  box-shadow: 0 0 10px rgba(255, 45, 85, 0.6);
+  animation: hpPulse 0.6s ease infinite;
+}
+
+@keyframes hpPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+/* ---- Kill Feed (Top Right) ---- */
+#hud-kill-feed {
+  position: absolute;
+  top: 50px; right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+  width: 260px;
+  z-index: 950;
+}
+
+.kill-feed-entry {
+  padding: 6px 10px;
+  background: rgba(0, 8, 16, 0.9);
+  border: 1px solid rgba(255, 45, 85, 0.3);
+  border-left: 3px solid var(--hud-red);
+  font-size: 10px;
+  color: var(--hud-text);
+  letter-spacing: 0.5px;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: killSlideIn 0.3s ease forwards;
+  opacity: 0;
+  transform: translateX(30px);
+}
+
+.kill-feed-entry.fade-out {
+  animation: killFadeOut 0.5s ease forwards;
+}
+
+@keyframes killSlideIn {
+  from { opacity: 0; transform: translateX(30px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes killFadeOut {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(30px); }
+}
+
+.kill-feed-entry .kill-icon {
+  color: var(--hud-red);
+  margin-right: 4px;
+}
+
+.kill-feed-entry .kill-attacker {
+  color: var(--hud-cyan);
+  font-weight: 700;
+}
+
+.kill-feed-entry .kill-victim {
+  color: var(--hud-orange);
+  font-weight: 700;
+}
+
+/* ---- Minimaps (bottom right) ---- */
+#minimap-container {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.minimap-wrap {
+  width: 180px;
+  height: 140px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  overflow: hidden;
+  position: relative;
+}
+
+.minimap-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: rgba(0, 8, 16, 0.92);
+  border-bottom: 1px solid var(--hud-border);
+  font-family: var(--font-display);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: var(--hud-cyan);
+  text-shadow: 0 0 8px rgba(0, 229, 255, 0.4);
+  padding: 3px 6px;
+  z-index: 2;
+  text-transform: uppercase;
+}
+
+.minimap-cesium {
+  width: 100%;
+  height: 100%;
+}
+
+/* Hide inner Cesium UI in minimaps */
+.minimap-cesium .cesium-viewer-toolbar,
+.minimap-cesium .cesium-viewer-animationContainer,
+.minimap-cesium .cesium-viewer-timelineContainer,
+.minimap-cesium .cesium-viewer-fullscreenContainer,
+.minimap-cesium .cesium-viewer-infoBoxContainer,
+.minimap-cesium .cesium-viewer-bottom {
+  display: none !important;
+}
+
+/* ---- Responsive ---- */
+@media (max-width: 768px) {
+  #hud-right-panel { display: none; }
+  #hud-kill-feed { display: none; }
+  #hud-top-bar { font-size: 8px; letter-spacing: 1px; }
+  .hud-info-box .hud-value { font-size: 16px; }
+  #hud-hp-container { width: 200px; }
+}
